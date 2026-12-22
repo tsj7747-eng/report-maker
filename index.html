@@ -134,8 +134,8 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{
       <fieldset class="seg4" id="rtypeBox">
         <legend class="sr">نوع التقرير</legend>
         <label><input type="radio" name="rtype" value="act" checked><span>نشاط</span></label>
-        <label><input type="radio" name="rtype" value="les"><span>درس نموذجي</span></label>
-        <label><input type="radio" name="rtype" value="str"><span>تطبيق استراتيجية</span></label>
+        <label><input type="radio" name="rtype" value="les"><span>تنفيذ درس نموذجي</span></label>
+        <label><input type="radio" name="rtype" value="str"><span>تنفيذ استراتيجية</span></label>
         <label><input type="radio" name="rtype" value="lst"><span>الاستراتيجيات المطبقة</span></label>
       </fieldset>
     </section>
@@ -145,10 +145,13 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{
       <label for="school">اسم المدرسة</label>
       <input type="text" id="school" placeholder="مثال: مدرسة ... الابتدائية">
       <div data-t="act">
-        <label for="domain">مجال النشاط</label>
-        <select id="domain"><option value="">كل المجالات</option></select>
-        <label for="title">عنوان النشاط</label>
-        <input type="text" id="title" list="dlTitles" placeholder="اكتب أو اختر: النشاط الكشفي، اليوم العالمي للتعليم…">
+        <label for="kind">نوع النشاط</label>
+        <select id="kind"></select>
+        <div id="domainBox"><label for="domain">مجال النشاط</label>
+        <select id="domain"><option value="">— اختر المجال —</option></select></div>
+        <label for="titleSel" id="titleLbl">عنوان النشاط</label>
+        <select id="titleSel"></select>
+        <input type="text" id="title" placeholder="اكتب عنوان النشاط" hidden style="margin-top:6px">
         <div class="grid2">
           <div><label for="place">مكان التنفيذ</label><input type="text" id="place" placeholder="مثال: داخل المدرسة"></div>
           <div><label for="target">الفئة المستهدفة</label><input type="text" id="target" placeholder="مثال: الطلاب"></div>
@@ -399,7 +402,7 @@ async function copyText(s) {
 
 async function boot() {
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
-  watchUpdates('1.2');
+  watchUpdates('1.3');
   const device = await deviceCode();
   $('boot').hidden = true;
   return licBoot(device, startApp, showGate);
@@ -575,8 +578,41 @@ const DOMAINS = [
 ];
 const TITLES = [...new Set(DOMAINS.flatMap((d) => d.t))];
 const domainOf = (t) => DOMAINS.find((d) => d.t.includes(t.trim()));
+// أنواع النشاط حسب دليل الخطط الدراسية: الصفي واللاصفي بمجالاته الخمسة، والأيام والمناسبات، والمبادرات (بلا مجال)
+const KINDS = ['نشاط صفي', 'نشاط لاصفي', 'الأيام والمناسبات', 'مبادرة'];
+const DAYS = DOMAINS.find((d) => d.n === 'الأيام والمناسبات') || { n: 'الأيام والمناسبات', t: [], g: [] };
+const AREAS = DOMAINS.filter((d) => d !== DAYS);
+const INITS = { n: 'مبادرة', g: ['تحقيق أثر ملموس في البيئة المدرسية والمجتمع المحلي.', 'تعزيز روح المبادرة والمسؤولية والعمل التطوعي لدى الطلاب.', 'تفعيل الشراكة بين المدرسة والأسرة والمجتمع.', 'معالجة احتياج أو ظاهرة في المدرسة بأسلوب عملي.', 'تنمية مهارات القيادة والتخطيط والتنفيذ لدى الطلاب.'],
+  t: ['مبادرة الحد من الغياب', 'مبادرة الانضباط المدرسي', 'مبادرة تحفيز المتفوقين', 'مبادرة دعم الطلاب المتعثرين', 'مبادرة القراءة للجميع', 'مبادرة مدرستي خضراء (التشجير)', 'مبادرة بيئتي نظيفة', 'مبادرة ترشيد استهلاك الماء والكهرباء', 'مبادرة الإفطار الصحي', 'مبادرة السلامة المرورية', 'مبادرة الأمن والسلامة المدرسية', 'مبادرة سفراء القيم', 'مبادرة التنمر لا', 'مبادرة الاستخدام الآمن للتقنية', 'مبادرة التواصل مع أولياء الأمور', 'مبادرة الاستعداد للاختبارات', 'مبادرة رعاية الموهوبين', 'مبادرة التبرع وخدمة المجتمع', 'مبادرة سقيا الماء', 'مبادرة كسوة الشتاء', 'مبادرة الصف المثالي', 'مبادرة الطالب المثالي', 'مبادرة الطابور الصباحي المتميز', 'مبادرة تعزيز الهوية الوطنية', 'مبادرة الحوار الطلابي'] };
+const OTHER = '~other~';
+function titleList() {
+  const k = $('kind').value;
+  if (k === 'الأيام والمناسبات') return DAYS.t;
+  if (k === 'مبادرة') return INITS.t;
+  const d = AREAS.find((x) => x.n === $('domain').value);
+  return d ? d.t : [];
+}
+function fillTitles(keep) {
+  const sel = $('titleSel'), cur = keep ? $('title').value.trim() : '';
+  const list = titleList();
+  sel.innerHTML = '';
+  const add = (val, text) => { const o = document.createElement('option'); o.value = val; o.textContent = text; sel.append(o); };
+  add('', list.length ? '— اختر العنوان —' : ($('kind').value === 'نشاط صفي' || $('kind').value === 'نشاط لاصفي' ? '— اختر المجال أولًا —' : '— اختر —'));
+  list.forEach((t) => add(t, t));
+  add(OTHER, '✏️ عنوان آخر (اكتبه بنفسك)');
+  if (cur && list.includes(cur)) { sel.value = cur; $('title').hidden = true; }
+  else if (cur) { sel.value = OTHER; $('title').hidden = false; }
+  else { sel.value = ''; $('title').hidden = true; }
+}
+function applyKind(keep) {
+  const k = $('kind').value, hasDom = k === 'نشاط صفي' || k === 'نشاط لاصفي';
+  $('domainBox').hidden = !hasDom;
+  $('titleLbl').textContent = k === 'مبادرة' ? 'اسم المبادرة' : k === 'الأيام والمناسبات' ? 'اليوم / المناسبة' : 'عنوان النشاط';
+  fillTitles(keep);
+}
+const kindGoals = () => { const k = $('kind').value; return k === 'مبادرة' ? INITS : k === 'الأيام والمناسبات' ? DAYS : AREAS.find((x) => x.n === $('domain').value); };
 const RT = () => (document.querySelector('input[name=rtype]:checked') || {}).value || 'act';
-const TYPE_H = { act: 'بيانات النشاط', les: 'بيانات الدرس النموذجي', str: 'بيانات تطبيق الاستراتيجية', lst: 'بيانات التقرير' };
+const TYPE_H = { act: 'بيانات النشاط', les: 'بيانات تنفيذ الدرس النموذجي', str: 'بيانات تنفيذ الاستراتيجية', lst: 'بيانات التقرير' };
 const LESSON_GOALS = [
   'تبادل الخبرات التربوية بين المعلمين ونشر الممارسات المتميزة.',
   'تطبيق استراتيجيات التدريس الحديثة في موقف صفي حقيقي.',
@@ -621,10 +657,18 @@ function applyType(save) {
 function initTypes() {
   const fill = (id, arr) => { const dl = $(id); arr.forEach((x) => { const o = document.createElement('option'); o.value = x; dl.append(o); }); };
   fill('dlTitles', TITLES); fill('dlStrats', STRATS.map((s) => s.n));
-  const dSel = $('domain');
-  DOMAINS.forEach((d) => { const o = document.createElement('option'); o.value = o.textContent = d.n; dSel.append(o); });
-  dSel.onchange = () => { $('dlTitles').innerHTML = ''; const d = DOMAINS.find((x) => x.n === dSel.value); fill('dlTitles', d ? d.t : TITLES); };
-  $('title').addEventListener('change', () => { const d = domainOf($('title').value); if (d && dSel.value !== d.n) { dSel.value = d.n; dSel.onchange(); } });
+  const dSel = $('domain'), kSel = $('kind');
+  KINDS.forEach((k) => { const o = document.createElement('option'); o.value = o.textContent = k; kSel.append(o); });
+  AREAS.forEach((d) => { const o = document.createElement('option'); o.value = o.textContent = d.n; dSel.append(o); });
+  kSel.onchange = () => { applyKind(false); draw(); saveProfileSoon(); };
+  dSel.onchange = () => { fillTitles(false); draw(); saveProfileSoon(); };
+  $('titleSel').onchange = () => {
+    const v = $('titleSel').value;
+    if (v === OTHER) { $('title').hidden = false; $('title').value = ''; $('title').focus(); }
+    else { $('title').hidden = true; $('title').value = v; }
+    $('title').dispatchEvent(new Event('input', { bubbles: true })); draw();
+  };
+  applyKind(false);
   document.querySelectorAll('input[name=rtype]').forEach((r) => r.addEventListener('change', () => applyType(true)));
   $('addRow').onclick = () => { if (STROWS.length < 12) { STROWS.push({}); renderRows(); draw(); const ins = $('stRows').querySelectorAll('.strow:last-child input'); if (ins[0]) ins[0].focus(); } };
   $('lesBtn').onclick = () => {
@@ -646,8 +690,8 @@ function initTypes() {
 }
 function pdfName() {
   const v = (id) => $(id).value.trim(), t = RT();
-  const n = t === 'les' ? 'درس نموذجي' + (v('lTitle') ? ' - ' + v('lTitle') : '')
-    : t === 'str' ? 'تطبيق استراتيجية' + (v('sName') ? ' - ' + v('sName') : '')
+  const n = t === 'les' ? 'تنفيذ درس نموذجي' + (v('lTitle') ? ' - ' + v('lTitle') : '')
+    : t === 'str' ? 'تنفيذ استراتيجية' + (v('sName') ? ' - ' + v('sName') : '')
     : t === 'lst' ? 'الاستراتيجيات المطبقة' + (v('tSubj') ? ' - ' + v('tSubj') : '')
     : (v('title') || 'تقرير نشاط');
   return n.replace(/[\\/:*?"<>|]/g, '').slice(0, 80) + '.pdf';
@@ -724,9 +768,9 @@ function initApp() {
   $('aiBtn').onclick = () => {
     const t = $('title').value.trim();
     const st = $('aiStatus'); st.className = 'status';
-    if (!t) { st.className = 'status err'; st.textContent = 'اكتب عنوان النشاط أولًا.'; $('title').focus(); return; }
-    let r = pickGoals(t);
-    const dm = !r.type && DOMAINS.find((x) => x.n === $('domain').value);
+    if (!t) { st.className = 'status err'; st.textContent = 'اختر عنوان النشاط أولًا.'; $('titleSel').focus(); return; }
+    let r = pickGoals($('kind').value === 'مبادرة' ? t.replace(/^\s*مبادرة\s*/, '') : t);
+    const dm = !r.type && kindGoals();
     if (dm) r = { goals: dm.g.slice(), type: `مجال ${dm.n}` };
     $('goals').value = r.goals.join('\n'); draw();
     st.className = 'status ok';
@@ -754,7 +798,7 @@ function setLogo(data) {
 const PROFILE_FIELDS = ['school', 'sigRL', 'sigRN'];
 const isProfileField = (id) => PROFILE_FIELDS.includes(id) || /^s\d(role|sub|name)$/.test(id);
 function collectProfile() {
-  const o = { school: $('school').value, sigRL: $('sigRL').value, sigRN: $('sigRN').value, logo: logoData, rtype: RT(), sigs: [] };
+  const o = { school: $('school').value, sigRL: $('sigRL').value, sigRN: $('sigRN').value, logo: logoData, rtype: RT(), kind: $('kind').value, domain: $('domain').value, sigs: [] };
   for (let i = 0; i < SIG_N; i++) o.sigs.push({ on: $(`s${i}on`).checked, role: $(`s${i}role`).value, sub: $(`s${i}sub`).value, name: $(`s${i}name`).value });
   return o;
 }
@@ -767,6 +811,7 @@ async function loadProfile() {
     $(`s${i}on`).checked = !!s.on; $(`s${i}role`).value = s.role || ''; $(`s${i}sub`).value = s.sub || ''; $(`s${i}name`).value = s.name || '';
   });
   if (p.logo) await setLogo(p.logo);
+  if (p.kind && KINDS.includes(p.kind)) { $('kind').value = p.kind; if (p.domain) $('domain').value = p.domain; applyKind(true); }
   if (p.rtype) { const r = document.querySelector(`input[name=rtype][value="${p.rtype}"]`); if (r) { r.checked = true; applyType(false); } }
 }
 let saveT = 0;
@@ -950,14 +995,14 @@ function render(ctx, W) {
   const sigTop = 258;
   let y;
   if (type === 'les') {
-    titleBox(ctx, v('lTitle') ? `درس نموذجي: ${v('lTitle')}` : 'تقرير درس نموذجي');
+    titleBox(ctx, v('lTitle') ? `تنفيذ درس نموذجي: ${v('lTitle')}` : 'تقرير تنفيذ درس نموذجي');
     y = infoRows(ctx, [
       [['المادة', v('lSubj')], ['الصف', v('lGrade')], ['المعلم المنفذ', v('lTeacher')], ['التاريخ', v('date'), true]],
       [['الاستراتيجية المطبقة', v('lStrat')], ['الحضور', v('lAud')], ['عدد الحضور', v('lCount')], ['مكان التنفيذ', v('lPlace')]],
     ], 91);
     y += 5 + listBox(ctx, 'أهداف الدرس النموذجي', linesOf('lGoals'), 10, y + 5, 190, 7, { empty: 'اكتب الأهداف أو اقترحها تلقائيًا' });
   } else if (type === 'str') {
-    titleBox(ctx, v('sName') ? `تطبيق استراتيجية: ${v('sName')}` : 'تقرير تطبيق استراتيجية');
+    titleBox(ctx, v('sName') ? `تنفيذ استراتيجية: ${v('sName')}` : 'تقرير تنفيذ استراتيجية');
     y = infoRows(ctx, [[['المادة', v('sSubj')], ['الصف', v('sGrade')], ['عنوان الدرس', v('sLesson')], ['التاريخ', v('date'), true]]], 91);
     const o = { size: 3.7, lh: 5.6, empty: 'اقترحها تلقائيًا' };
     const h1 = listBox(ctx, 'خطوات التنفيذ', linesOf('sSteps'), 105.5, y + 5, 94.5, 12, { ...o, numbered: true });
@@ -969,7 +1014,9 @@ function render(ctx, W) {
     y = stratTable(ctx, STROWS.filter((r) => r.s || r.l || r.g || r.d).slice(0, 12), y + 5);
   } else {
     titleBox(ctx, v('title') || 'عنوان النشاط');
-    y = infoRows(ctx, [[['مكان التنفيذ', v('place')], ['الفئة المستهدفة', v('target')], ['عدد المستهدفين', v('count')], ['تاريخ التنفيذ', v('date'), true]]], 91);
+    const kd = $('kind').value, dm = (kd === 'نشاط صفي' || kd === 'نشاط لاصفي') ? $('domain').value : '';
+    const tg = [v('target'), v('count') ? `(${v('count')})` : ''].filter(Boolean).join(' ');
+    y = infoRows(ctx, [[['نوع النشاط', [kd, dm].filter(Boolean).join(' — ')], ['مكان التنفيذ', v('place')], ['المستهدفون وعددهم', tg], ['تاريخ التنفيذ', v('date'), true]]], 91);
     y += 5 + listBox(ctx, 'أهداف البرنامج', linesOf('goals'), 10, y + 5, 190, 9, { empty: 'اكتب الأهداف أو اقترحها تلقائيًا' });
   }
 
